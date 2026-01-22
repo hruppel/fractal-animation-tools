@@ -1,0 +1,14 @@
+# Output folders (large, regeneratable)
+lyapunov_square_*/
+route_render_*/
+
+# Videos and images
+*.mp4
+*.png
+
+# macOS system files
+.DS_Store
+
+# Temporary files
+*.tmp
+*~

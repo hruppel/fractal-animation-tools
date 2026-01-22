@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fractal Route Designer</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: sans-serif; margin: 0; padding: 20px; background: #1a1a2e; color: #eee; }
+h1 { margin-top: 0; color: #00d4ff; }
+.container { display: flex; gap: 20px; flex-wrap: wrap; }
+.config-section { background: #252542; padding: 15px; border-radius: 8px; margin-bottom: 15px; }
+.config-row { display: flex; gap: 10px; margin-bottom: 10px; align-items: center; }
+.config-row label { width: 130px; }
+.config-row input { width: 100px; padding: 5px; background: #1a1a2e; color: #eee; border: 1px solid #444; }
+#montage-canvas { border: 2px solid #00d4ff; cursor: crosshair; }
+.btn { padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; margin-right: 10px; margin-bottom: 10px; }
+.btn-primary { background: #00d4ff; color: #000; }
+.btn-danger { background: #ff4757; color: #fff; }
+.btn-secondary { background: #444; color: #eee; }
+#output-area { background: #000; padding: 15px; font-family: monospace; white-space: pre-wrap; margin-top: 15px; max-height: 300px; overflow-y: auto; }
+.waypoint-item { padding: 5px; background: #1a1a2e; margin: 5px 0; font-family: monospace; }
+</style>
+</head>
+<body>
+<h1>Fractal Route Designer</h1>
+<div class="container">
+<div>
+<div class="config-section">
+<div class="config-row"><label>Real min (bottom):</label><input type="number" id="real-min" value="-0.1" step="0.1"></div>
+<div class="config-row"><label>Real max (top):</label><input type="number" id="real-max" value="0.5" step="0.1"></div>
+<div class="config-row"><label>Imag min (left):</label><input type="number" id="imag-min" value="-0.95" step="0.1"></div>
+<div class="config-row"><label>Imag max (right):</label><input type="number" id="imag-max" value="-0.2" step="0.1"></div>
+<div class="config-row"><label>Grid size:</label><input type="number" id="grid-size" value="15"></div>
+<div class="config-row"><label>Frames/segment:</label><input type="number" id="frames-per-segment" value="150"></div>
+</div>
+<input type="file" id="file-input" accept="image/*" style="display:none">
+<button class="btn btn-primary" onclick="document.getElementById('file-input').click()">Load Montage</button>
+<button class="btn btn-danger" onclick="waypoints=[];redraw();updateOutput();">Clear All</button>
+<button class="btn btn-secondary" onclick="waypoints.pop();redraw();updateOutput();">Undo</button>
+<br><br>
+<canvas id="montage-canvas" width="600" height="600"></canvas>
+</div>
+<div>
+<h3>Waypoints (<span id="count">0</span>)</h3>
+<div id="waypoints"></div>
+<button class="btn btn-primary" onclick="navigator.clipboard.writeText(document.getElementById('output-area').textContent)">Copy to Clipboard</button>
+<div id="output-area"># Click on montage to add waypoints...</div>
+</div>
+</div>
+Part 2 — paste this directly after Part 1 (no extra line breaks needed):
+<script>
+const canvas = document.getElementById('montage-canvas');
+const ctx = canvas.getContext('2d');
+let montageImage = null;
+let waypoints = [];
+
+document.getElementById('file-input').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (file) {
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            montageImage = new Image();
+            montageImage.onload = function() {
+                canvas.width = montageImage.width;
+                canvas.height = montageImage.height;
+                redraw();
+            };
+            montageImage.src = event.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+});
+
+canvas.addEventListener('click', function(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const x = (e.clientX - rect.left) * scaleX;
+    const y = (e.clientY - rect.top) * scaleY;
+    const gridSize = parseInt(document.getElementById('grid-size').value);
+    const cellWidth = canvas.width / gridSize;
+    const cellHeight = canvas.height / gridSize;
+    const col = Math.floor(x / cellWidth);
+    const row = Math.floor(y / cellHeight);
+    const centerX = (col + 0.5) * cellWidth;
+    const centerY = (row + 0.5) * cellHeight;
+    const realMin = parseFloat(document.getElementById('real-min').value);
+    const realMax = parseFloat(document.getElementById('real-max').value);
+    const imagMin = parseFloat(document.getElementById('imag-min').value);
+    const imagMax = parseFloat(document.getElementById('imag-max').value);
+    const realVal = realMax - (row / gridSize) * (realMax - realMin);
+    const imagVal = imagMin + (col / gridSize) * (imagMax - imagMin);
+    waypoints.push({ x: centerX, y: centerY, real: realVal, imag: imagVal });
+    redraw();
+    updateOutput();
+});
+
+function redraw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (montageImage) {
+        ctx.drawImage(montageImage, 0, 0);
+    } else {
+        ctx.fillStyle = '#252542';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    const gridSize = parseInt(document.getElementById('grid-size').value);
+    ctx.strokeStyle = 'rgba(0,212,255,0.3)';
+    for (let i = 0; i <= gridSize; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * canvas.width / gridSize, 0);
+        ctx.lineTo(i * canvas.width / gridSize, canvas.height);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, i * canvas.height / gridSize);
+        ctx.lineTo(canvas.width, i * canvas.height / gridSize);
+        ctx.stroke();
+    }
+    if (waypoints.length > 1) {
+        ctx.strokeStyle = '#ff4757';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(waypoints[0].x, waypoints[0].y);
+        for (let i = 1; i < waypoints.length; i++) {
+            ctx.lineTo(waypoints[i].x, waypoints[i].y);
+        }
+        ctx.stroke();
+    }
+    waypoints.forEach(function(wp, i) {
+        ctx.fillStyle = i === 0 ? '#00ff00' : (i === waypoints.length - 1 ? '#ff4757' : '#00d4ff');
+        ctx.beginPath();
+        ctx.arc(wp.x, wp.y, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#000';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(i + 1, wp.x, wp.y);
+    });
+}
+
+function updateOutput() {
+    document.getElementById('count').textContent = waypoints.length;
+    const fps = document.getElementById('frames-per-segment').value;
+    let out = '# Fractal Route\n# Waypoints: ' + waypoints.length + '\n# Frames per segment: ' + fps + '\n# c3_real, c3_imag\n';
+    waypoints.forEach(function(wp) {
+        out += wp.real.toFixed(6) + ', ' + wp.imag.toFixed(6) + '\n';
+    });
+    document.getElementById('output-area').textContent = out;
+    document.getElementById('waypoints').innerHTML = waypoints.map(function(wp, i) {
+        return '<div class="waypoint-item">' + (i+1) + '. c3 = ' + wp.real.toFixed(4) + ' + ' + wp.imag.toFixed(4) + 'i</div>';
+    }).join('');
+}
+
+redraw();
+</script>
+</body>
+</html>
